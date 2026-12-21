@@ -1,9 +1,20 @@
 {
-  "name":"vox-paper-video",
-  "version":"1.0.0",
-  "description":"用中文旁白、纸质拼贴与动效制作无人物竖屏解说视频",
-  "private":true,
-  "engines":{"node":">=20"},
-  "scripts":{"demo":"node scripts/video.cjs sample/project.json --out output/demo --draft","render":"node scripts/video.cjs","test":"node --test tests/*.test.cjs"},
-  "dependencies":{"@napi-rs/canvas":"1.2.1","@ffmpeg-installer/ffmpeg":"1.1.0"}
+  "name": "vox-paper-video",
+  "version": "1.1.0",
+  "description": "中文文章转无人物极简手绘或纸拼贴动画，支持本地配音和字幕",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "demo": "node scripts/video.cjs sample/project.json --out output/demo --draft",
+    "render": "node scripts/video.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "demo:sketch": "node scripts/video.cjs sample/sketch/project.json --out output/sketch --draft",
+    "demo:sketch:wide": "node scripts/video.cjs sample/sketch/project.json --out output/sketch-wide --draft --landscape"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@ffmpeg-installer/ffmpeg": "1.1.0"
+  }
 }

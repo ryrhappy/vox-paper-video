@@ -1,0 +1,53 @@
+{
+  "title": "一架纸飞机，能飞多远？",
+  "style": "sketch",
+  "orientation": "portrait",
+  "audio": "voice.wav",
+  "captions": "captions.srt",
+  "scenes": [
+    {
+      "from": 1,
+      "to": 1,
+      "layout": "cover",
+      "heading": "一架纸飞机，\n能飞多远？",
+      "tag": "起飞",
+      "en": "PAPER PLANE",
+      "focus": "多远",
+      "object": "plane",
+      "setting": "sky"
+    },
+    {
+      "from": 2,
+      "to": 2,
+      "layout": "hero",
+      "heading": "可能就三米。",
+      "tag": "距离",
+      "en": "FROM DESK TO WINDOW",
+      "focus": "三米",
+      "object": "plane",
+      "setting": "window"
+    },
+    {
+      "from": 3,
+      "to": 3,
+      "layout": "hero",
+      "heading": "夹进一本书里呢？",
+      "tag": "收藏",
+      "en": "BETWEEN THE PAGES",
+      "focus": "一本书",
+      "object": "plane",
+      "setting": "book"
+    },
+    {
+      "from": 4,
+      "to": 4,
+      "layout": "end",
+      "heading": "它已经飞过了十年。",
+      "tag": "时间",
+      "en": "TEN YEARS LATER",
+      "focus": "十年",
+      "object": "plane",
+      "setting": "open"
+    }
+  ]
+}

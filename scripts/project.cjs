@@ -9,6 +9,7 @@ const sheets = {
 const objects = Object.values(sheets).join(' ').split(' ')
 const layouts = ['cover','hero','duel','quote','document','end']
 const themes = ['blue','gold','cream','ink','red']
+const settings = ['sky','window','book','open','plain']
 function time(s) {
   const [h,m,v,ms] = s.split(/[:,.]/).map(Number)
   if (m>59 || v>59) throw Error('SRT 时间越界 '+s)
@@ -43,9 +44,16 @@ function auto(cues,title) {
   }
   return scenes
 }
-function readProject(filename) {
+function presentation({style='collage',orientation='portrait'}) {
+  if(!['sketch','collage'].includes(style)) throw Error('style 应为 sketch 或 collage')
+  if(!['landscape','portrait'].includes(orientation)) throw Error('orientation 应为 landscape 或 portrait')
+  if(style!=='sketch' && orientation==='landscape') throw Error('横屏仅支持 sketch，请使用 --style sketch 或选择竖屏。')
+  return {style,orientation}
+}
+function readProject(filename, overrides={}) {
   const base=path.dirname(path.resolve(filename))
   const p=JSON.parse(fs.readFileSync(filename,'utf8').replace(/^\uFEFF/,''))
+  const view=presentation({style:overrides.style??p.style,orientation:overrides.orientation??p.orientation})
   const local=(name,ext)=>{
     if(typeof name!=='string'|| !ext.test(name)|| path.isAbsolute(name)||/[:\0]/.test(name)) throw Error('需要工程目录内的本地文件 '+name)
     const f=fs.realpathSync(path.resolve(base,name))
@@ -65,13 +73,17 @@ function readProject(filename) {
       heading:i?cues[row.from-1].text:p.title,hit:.55,...row,
       start:i?cues[row.from-1].start:0,end:cues[row.to]?.start??cues.at(-1).end}
     if(!themes.includes(s.theme)||!layouts.includes(s.layout)) throw Error('无效 theme 或 layout，分镜 '+(i+1))
+    if(s.setting!==undefined&&!settings.includes(s.setting)) throw Error('无效 setting，分镜 '+(i+1))
     for(const k of ['object','second']) if(s[k]&&!objects.includes(s[k])) s[k]=local(s[k],/\.(png|webp|jpg|jpeg)$/i)
     if(typeof s.heading!=='string'||!s.heading.trim()||!Number.isFinite(s.hit)||s.hit<0) throw Error('请核对 heading 和 hit')
     for(const k of ['tag','sub','stamp','source','left','right']) if(s[k]!=null&&typeof s[k]!=='string') throw Error(k+' 应为文字')
+    for(const k of ['focus','en']) if(s[k]!==undefined &&
+      (typeof s[k]!=='string'||!s[k].trim()||/[\r\n]/.test(s[k]))) throw Error(k+' 应为单行短文字，分镜 '+(i+1))
+    if(s.focus && !s.heading.includes(s.focus)) throw Error('focus 应为 heading 中的文字，分镜 '+(i+1))
     if(s.rows && (!Array.isArray(s.rows)||s.rows.length>4||s.rows.some(x=>typeof x!=='string'))) throw Error('rows 需要 1～4 条文字')
     return s
   })
   if(next!==cues.length+1) throw Error('分镜没有覆盖全部字幕')
-  return {title:p.title,audio,captions,cues,scenes}
+  return {title:p.title,...view,audio,captions,cues,scenes}
 }
-module.exports={readProject,parseSrt,sheets,auto}
+module.exports={readProject,parseSrt,sheets,auto,presentation}

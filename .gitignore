@@ -16,3 +16,6 @@ take-*/
 models/
 
 !sample/preview.mp4
+
+!sample/sketch/voice.wav
+!sample/sketch/preview.mp4

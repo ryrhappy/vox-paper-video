@@ -4,21 +4,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {parseArgs} = require('node:util');
 const {spawn, spawnSync} = require('node:child_process');
+const {presentation, readProject} = require('./project.cjs');
 
 const SR = 48000, FPS = 30;
 const HELP = `用法
-  node scripts/video.cjs project.json --out 新目录 [--draft] [--silent-score]
-  node scripts/video.cjs 稿件.txt --out 新目录 [--draft] [--silent-score]
+  node scripts/video.cjs project.json --out 新目录 [--style sketch|collage] [--landscape] [--draft] [--silent-score]
+  node scripts/video.cjs 稿件.txt --out 新目录 [--style sketch|collage] [--landscape] [--draft] [--silent-score]
       [--title 标题] [--voice r7|r8] [--speed 1.2] [--engine cpu|mlx] [--model 模型目录]
 
-默认输出 1080×1920、30 帧每秒。--draft 使用 540×960。--silent-score 仅保留旁白。
+默认 collage 竖屏 1080×1920、30 帧每秒。--silent-score 关闭配乐和音效。
+sketch 只保留旁白，支持 --landscape 横屏 1920×1080。--draft 将宽高减半。
 纯文本配音需要 uv，Apple 芯片 Mac 默认使用 mlx，其他平台默认使用 cpu。`;
+
+function renderOptions({style, orientation}, {draft, silent}) {
+  const [short, long] = draft ? [540, 960] : [1080, 1920];
+  const landscape = orientation === 'landscape';
+  return {width: landscape ? long : short, height: landscape ? short : long,
+    score: style !== 'sketch' && !silent};
+}
 
 function parse(argv) {
   const spoken = ['engine', 'title', 'voice', 'speed', 'model'];
   const {values, positionals} = parseArgs({
     args: argv, allowPositionals: true, options: {
-      ...Object.fromEntries(['out', ...spoken].map(key => [key, {type: 'string'}])),
+      ...Object.fromEntries(['out', 'style', ...spoken].map(key => [key, {type: 'string'}])),
+      landscape: {type: 'boolean'},
       draft: {type: 'boolean'}, 'silent-score': {type: 'boolean'}, help: {type: 'boolean', short: 'h'},
     },
   });
@@ -28,6 +38,9 @@ function parse(argv) {
   const ext = path.extname(input).toLowerCase();
   if (!['.json', '.txt'].includes(ext)) throw Error('输入文件须为 .json 或 .txt');
   const text = ext === '.txt';
+  const view = {style: values.style, orientation: values.landscape ? 'landscape' : undefined};
+  // A JSON project can supply the sketch style for a bare --landscape flag.
+  if (text || values.style !== undefined) presentation(view);
   if (!text && spoken.some(key => values[key] !== undefined)) {
     throw Error('配音选项只适用于 .txt，已有音频的项目请直接修改 project.json。');
   }
@@ -40,8 +53,9 @@ function parse(argv) {
   const speechArgs = ['--speed', String(speed), '--voice', values.voice ?? 'r7'];
   if (values.model) speechArgs.push('--model', path.resolve(values.model));
   if (values.title) speechArgs.push('--title', values.title);
+  const flags = {draft: !!values.draft, silent: !!values['silent-score']};
   return {input, text, engine, speechArgs, out: path.resolve(values.out),
-    width: values.draft ? 540 : 1080, score: !values['silent-score']};
+    ...view, ...flags, ...renderOptions(view, flags)};
 }
 
 function findFFmpeg() {
@@ -63,6 +77,18 @@ function narrate({out, engine, input, speechArgs}, ffmpeg) {
   return path.join(source, 'project.json');
 }
 
+function openProject(filename, opts) {
+  const project = readProject(filename, opts);
+  // Keep the relative asset names and auto-storyboard in the generated source file.
+  if (opts.text && project.style === 'sketch') {
+    const source = JSON.parse(fs.readFileSync(filename, 'utf8'));
+    source.style = project.style;
+    source.orientation = project.orientation;
+    fs.writeFileSync(filename, JSON.stringify(source, null, 2) + '\n');
+  }
+  return project;
+}
+
 function decode(ffmpeg, audio) {
   const result = spawnSync(ffmpeg, ['-v', 'error', '-nostdin', '-protocol_whitelist', 'file',
     '-i', audio, '-map', '0:a:0', '-f', 'f32le', '-ar', String(SR), '-ac', '1', 'pipe:1'],
@@ -80,8 +106,12 @@ function syncDuration(project, duration) {
   project.scenes.at(-1).end = duration;
 }
 
-async function encode(ffmpeg, {paint, width, title, duration, mixFile, output}) {
-  const height = width * 16 / 9;
+function soundtrack(project, pcm, opts) {
+  if (!renderOptions(project, opts).score) return pcm;
+  return require('./sound.cjs')({pcm, scenes: project.scenes, music: true, foley: true});
+}
+
+async function encode(ffmpeg, {paint, width, height = width * 16 / 9, title, duration, mixFile, output}) {
   const encoder = spawn(ffmpeg, ['-v', 'error', '-n', '-f', 'rawvideo', '-pix_fmt', 'rgba',
     '-s', `${width}x${height}`, '-r', String(FPS), '-i', 'pipe:0',
     '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', mixFile,
@@ -122,18 +152,20 @@ async function encode(ffmpeg, {paint, width, title, duration, mixFile, output}) 
 async function main(argv) {
   const opts = parse(argv);
   if (opts.help) return console.log(HELP);
-  const {out, width, score} = opts;
+  const {out} = opts;
   if (!fs.statSync(opts.input).isFile()) throw Error('请输入文件路径。');
   if (fs.existsSync(out) && (!fs.statSync(out).isDirectory() || fs.readdirSync(out).length)) {
     throw Error('--out 需要新目录或空目录，请保留已有成片。');
   }
   const ffmpeg = findFFmpeg();
-  const project = require('./project.cjs').readProject(opts.text ? narrate(opts, ffmpeg) : opts.input);
+  const project = openProject(opts.text ? narrate(opts, ffmpeg) : opts.input, opts);
+  const {width, height} = renderOptions(project, opts);
   const pcm = decode(ffmpeg, project.audio);
   const duration = pcm.length / SR;
   syncDuration(project, duration);
-  const mixed = require('./sound.cjs')({pcm, scenes: project.scenes, music: score, foley: score});
-  const paint = await require('./art.cjs').renderer(project, width);
+  const mixed = soundtrack(project, pcm, opts);
+  const art = project.style === 'sketch' ? require('./sketch.cjs') : require('./art.cjs');
+  const paint = await art.renderer(project, width);
   fs.mkdirSync(out, {recursive: true});
   const work = fs.mkdtempSync(path.join(out, '.render-'));
   try {
@@ -141,17 +173,17 @@ async function main(argv) {
     fs.writeFileSync(mixFile, mixed);
     fs.writeFileSync(path.join(work, 'cover.jpg'), paint(0, true).toBuffer('image/jpeg', 96));
     fs.copyFileSync(project.captions, path.join(work, 'captions.srt'));
-    await encode(ffmpeg, {paint, width, title: project.title, duration, mixFile, output: path.join(work, 'video.mp4')});
+    await encode(ffmpeg, {paint, width, height, title: project.title, duration, mixFile, output: path.join(work, 'video.mp4')});
     for (const name of ['cover.jpg', 'captions.srt', 'video.mp4']) {
       fs.copyFileSync(path.join(work, name), path.join(out, name), fs.constants.COPYFILE_EXCL);
     }
-    console.log(`${path.join(out, 'video.mp4')} · ${duration.toFixed(2)} 秒 · ${width}×${width * 16 / 9} · 30 fps`);
+    console.log(`${path.join(out, 'video.mp4')} · ${duration.toFixed(2)} 秒 · ${width}×${height} · 30 fps`);
   } finally {
     fs.rmSync(work, {recursive: true, force: true});
   }
 }
 
-module.exports = {parse, main, syncDuration, encode, decode, findFFmpeg};
+module.exports = {parse, main, openProject, renderOptions, soundtrack, syncDuration, encode, decode, findFFmpeg};
 if (require.main === module) main(process.argv.slice(2)).catch(err => {
   console.error('生成失败：' + err.message);
   process.exitCode = 1;
