@@ -66,7 +66,7 @@ async function sprites(project) {
       map.set(name,c)
     })
   }
-  for(const s of project.scenes) for(const key of [s.object,s.second])
+  for(const s of project.scenes) for(const key of [s.object,s.second,...(s.parts||[]).map(part=>part.object)])
     if(key&&!map.has(key)) map.set(key,await loadImage(key))
   return map
 }
@@ -340,4 +340,4 @@ async function renderer(project,width=1080) {
     return c
   }
 }
-module.exports={renderer}
+module.exports={renderer,sprites}

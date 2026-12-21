@@ -1,7 +1,7 @@
 'use strict'
 const { createCanvas, GlobalFonts, loadImage } = require('@napi-rs/canvas')
 const path = require('node:path')
-const drawObject = require('./ink-objects.cjs')
+const drawInk = require('./ink-process.cjs')
 const ink='#362f27', accent='#b75d34', sand='#ebbc72', light='#fff8e9', muted='#776958', tea='#42716b'
 const clamp = x => Math.max(0, Math.min(1,x))
 const smooth = x => clamp(x)**2*(3-2*clamp(x))
@@ -80,13 +80,16 @@ async function renderer(project,width=1080) {
     const d=len*ease(progress)
     if(d>0)line([[x,y],[x+d*.33,y+2.7,x+d*.52,y-2.9,x+d,y+.8]],color,weight)
   }
-  function thing(name,x,y,w,t,theta=0,decorated=true) {
+  function thing(s,name,x,y,w,t,theta=0,decorated=true,delay=0) {
     if(!name||w<.1)return
     group(x,y,w/280,theta,()=>{
       if(custom.has(name)) {
         const a=custom.get(name),k=264/Math.max(a.width,a.height)
         g.drawImage(a,-a.width*k/2,-a.height*k/2,a.width*k,a.height*k)
-      } else drawObject(g,name,t,decorated)
+      } else {
+        const span=Math.min(1.15,Math.max(.01,(s.end-s.start-delay)*.76))
+        drawInk(g,name,t,s.ink,clamp((t-delay)/span),decorated)
+      }
     })
   }
   function glow(x,y,r,color) {
@@ -142,7 +145,7 @@ async function renderer(project,width=1080) {
     const pathAt=u=>[44+619*u,416-147*u-62*Math.sin(u*tau+.3)]
     const now=.35+.55*p,[x,y]=pathAt(now)
     trail(pathAt,now-.12)
-    thing(s.object,x,y,259,t,6+Math.sin(5.3*p)*9,false)
+    thing(s,s.object,x,y,259,t,6+Math.sin(5.3*p)*9,false)
   }
   function windowView(s,t,p) {
     const gx=242,gy=50,bw=460,bh=435
@@ -165,11 +168,11 @@ async function renderer(project,width=1080) {
     box(gx,gy+bh*.52, bw,9,'#b88d5a')
     box(gx-38,gy+bh, bw+74,22,'#bb835a')
     line([[0,560],[251,557,800,563]],ink,3)
-    thing('books',134,491,181,t,-3)
+    thing(s,'books',134,491,181,t,-3)
     const pathAt=u=>[90+577*u,422-140*Math.sin(u*Math.PI)-45*u]
     const now=.16+.72*smooth(p),[x,y]=pathAt(now)
     trail(pathAt,now-.11)
-    thing(s.object,x,y,208,t,-4+27*p,false)
+    thing(s,s.object,x,y,208,t,-4+27*p,false)
   }
   function bookScene(s,t,p,open) {
     const lift=open?smooth(p*1.32):1-smooth(p*1.32)
@@ -213,15 +216,15 @@ async function renderer(project,width=1080) {
       line([[0,77],[dx*.5,4-dy,dx,42-dy],[dx*.86,-61-dy],[dx*.38,-131-dy,0,-34]],ink,3.4,'#fff5dd')
     })
     const folded=smooth(lift*4)
-    thing(s.object,458+26*lift,415-226*lift,117+63*folded+118*lift,t,-12+10*lift,false)
+    thing(s,s.object,458+26*lift,415-226*lift,117+63*folded+118*lift,t,-12+10*lift,false)
     opacity(1-folded,()=>leaf(1,1,'#fff7e2'))
   }
 
   function plain(s,t,p) {
     if(s.layout==='duel'){
       line([[400,101],[397,356,402,564]],'#c5b39a',2)
-      thing(s.object,203,288,310,t)
-      opacity(ease((p-.12)/.24),()=>thing(s.second,599,288,310,t))
+      thing(s,s.object,203,288,310,t)
+      opacity(ease((p-.12)/.24),()=>thing(s,s.second,599,288,310,t,0,true,.12*(s.end-s.start)))
       for(const [x,text] of [[203,s.left],[599,s.right]])label(text,x,515,37,342,ink,sans,'center')
       dot(400,288,34,light,ink,2.7)
       label(s.sub?'→':'／',400,300,35,48,accent,serif,'center')
@@ -240,15 +243,15 @@ async function renderer(project,width=1080) {
           })
         })
       })
-      thing(s.object,644,505,224,t,6)
+      thing(s,s.object,644,505,224,t,6)
     } else {
       glow(404,331,264,'#f3d9a8')
       line([[98,501],[319,496,505,504,706,498]],'#867862',2)
       if(s.second){
-        opacity(ease((t-.21)/.4),()=>thing(s.second,556,362,322,t,5))
-        thing(s.object,270,321,388,t,-4)
+        opacity(ease((t-.21)/.4),()=>thing(s,s.second,556,362,322,t,5,true,.21))
+        thing(s,s.object,270,321,388,t,-4)
       } else {
-        thing(s.object,400,310,429,t)
+        thing(s,s.object,400,310,429,t)
       }
       for(let j=0;j<3;j++){
         const a=-1.24+j*.32,x=Math.cos(a),y=Math.sin(a)
@@ -422,7 +425,7 @@ async function renderer(project,width=1080) {
     const fadeOut=cover||i===project.scenes.length-1?1:.18+.82*smooth((duration-now)/.17)
     opacity(fadeIn*fadeOut,()=>{
       typeset(s,i,now,time,cover)
-      illustrate(s,now,p)
+      illustrate(cover && s.ink ? {...s,ink:undefined} : s,now,p)
     })
     g.restore()
     return out

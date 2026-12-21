@@ -19,3 +19,6 @@ models/
 
 !sample/sketch/voice.wav
 !sample/sketch/preview.mp4
+
+!sample/paperclip/voice.wav
+!sample/paperclip/preview.mp4

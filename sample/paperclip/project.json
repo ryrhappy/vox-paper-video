@@ -1,0 +1,15 @@
+{
+  "title": "宽高都翻倍，像素变几倍？",
+  "style": "paperclip",
+  "orientation": "portrait",
+  "audio": "voice.wav",
+  "captions": "captions.srt",
+  "scenes": [
+    {"from": 1, "to": 2, "layout": "cover", "heading": "宽高都翻倍，\n像素变几倍？", "focus": "几倍", "object": "camera", "tag": "像素与分辨率", "grid": {"cols": 4, "rows": 3}},
+    {"from": 3, "to": 9, "layout": "grid", "camera": "push", "heading": "一张图有多少格？", "tag": "拆开看", "grid": {"cols": 4, "rows": 3, "factor": 2}, "hit": 6.18, "secondHit": 8.32},
+    {"from": 10, "to": 12, "layout": "chart", "camera": "pan", "heading": "像素总数", "tag": "同一张照片", "hit": 3.64, "chart": {"labels": ["原图", "宽高翻倍"], "values": [1200, 4800], "unit": "万像素"}},
+    {"from": 13, "to": 14, "layout": "hero", "camera": "pull", "object": "microscope", "ink": "wash", "heading": "新像素，\n填什么颜色？", "focus": "颜色", "tag": "放大到像素级"},
+    {"from": 15, "to": 16, "layout": "grid", "camera": "push", "heading": "原色复制四份", "tag": "最近邻放大示例", "grid": {"cols": 1, "rows": 1}, "hit": 1.57, "secondHit": 2.45},
+    {"from": 17, "to": 18, "layout": "end", "camera": "overview", "heading": "像素 ×4\n细节没增加", "tag": "仅复制原色时", "focus": "×4", "object": "camera"}
+  ]
+}

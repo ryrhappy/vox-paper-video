@@ -8,19 +8,19 @@ const {presentation, readProject} = require('./project.cjs');
 
 const SR = 48000, FPS = 30;
 const HELP = `用法
-  node scripts/video.cjs project.json --out 新目录 [--style sketch|collage] [--landscape] [--draft] [--silent-score]
-  node scripts/video.cjs 稿件.txt --out 新目录 [--style sketch|collage] [--landscape] [--draft] [--silent-score]
+  node scripts/video.cjs project.json --out 新目录 [--style sketch|paperclip|collage] [--landscape] [--draft] [--silent-score]
+  node scripts/video.cjs 稿件.txt --out 新目录 [--style sketch|paperclip|collage] [--landscape] [--draft] [--silent-score]
       [--title 标题] [--voice r7|r8] [--speed 1.2] [--engine cpu|mlx] [--model 模型目录]
 
 默认 collage 竖屏 1080×1920、30 帧每秒。--silent-score 关闭配乐和音效。
-sketch 只保留旁白，支持 --landscape 横屏 1920×1080。--draft 将宽高减半。
+sketch 和 paperclip 只保留旁白，支持 --landscape 横屏 1920×1080。--draft 将宽高减半。
 纯文本配音需要 uv，Apple 芯片 Mac 默认使用 mlx，其他平台默认使用 cpu。`;
 
-function renderOptions({style, orientation}, {draft, silent}) {
+function renderOptions({style = 'collage', orientation}, {draft, silent}) {
   const [short, long] = draft ? [540, 960] : [1080, 1920];
   const landscape = orientation === 'landscape';
   return {width: landscape ? long : short, height: landscape ? short : long,
-    score: style !== 'sketch' && !silent};
+    score: style === 'collage' && !silent};
 }
 
 function parse(argv) {
@@ -39,7 +39,7 @@ function parse(argv) {
   if (!['.json', '.txt'].includes(ext)) throw Error('输入文件须为 .json 或 .txt');
   const text = ext === '.txt';
   const view = {style: values.style, orientation: values.landscape ? 'landscape' : undefined};
-  // A JSON project can supply the sketch style for a bare --landscape flag.
+  // The JSON project can supply a landscape-capable style for a bare --landscape.
   if (text || values.style !== undefined) presentation(view);
   if (!text && spoken.some(key => values[key] !== undefined)) {
     throw Error('配音选项只适用于 .txt，已有音频的项目请直接修改 project.json。');
@@ -80,7 +80,7 @@ function narrate({out, engine, input, speechArgs}, ffmpeg) {
 function openProject(filename, opts) {
   const project = readProject(filename, opts);
   // Keep the relative asset names and auto-storyboard in the generated source file.
-  if (opts.text && project.style === 'sketch') {
+  if (opts.text && project.style !== 'collage') {
     const source = JSON.parse(fs.readFileSync(filename, 'utf8'));
     source.style = project.style;
     source.orientation = project.orientation;
@@ -164,7 +164,8 @@ async function main(argv) {
   const duration = pcm.length / SR;
   syncDuration(project, duration);
   const mixed = soundtrack(project, pcm, opts);
-  const art = project.style === 'sketch' ? require('./sketch.cjs') : require('./art.cjs');
+  const art = project.style === 'paperclip' ? require('./paperclip.cjs')
+    : project.style === 'sketch' ? require('./sketch.cjs') : require('./art.cjs');
   const paint = await art.renderer(project, width);
   fs.mkdirSync(out, {recursive: true});
   const work = fs.mkdtempSync(path.join(out, '.render-'));

@@ -1,7 +1,7 @@
 {
   "name": "vox-paper-video",
-  "version": "1.1.0",
-  "description": "中文文章转无人物极简手绘或纸拼贴动画，支持本地配音和字幕",
+  "version": "1.2.0",
+  "description": "中文文章转无人物回形针式科普、极简手绘或纸拼贴动画，支持本地配音和字幕",
   "private": true,
   "engines": {
     "node": ">=20"
@@ -11,7 +11,10 @@
     "render": "node scripts/video.cjs",
     "test": "node --test tests/*.test.cjs",
     "demo:sketch": "node scripts/video.cjs sample/sketch/project.json --out output/sketch --draft",
-    "demo:sketch:wide": "node scripts/video.cjs sample/sketch/project.json --out output/sketch-wide --draft --landscape"
+    "demo:sketch:wide": "node scripts/video.cjs sample/sketch/project.json --out output/sketch-wide --draft --landscape",
+    "demo:paperclip": "node scripts/video.cjs sample/paperclip/project.json --out output/paperclip --draft",
+    "demo:paperclip:wide": "node scripts/video.cjs sample/paperclip/project.json --out output/paperclip-wide --draft --landscape",
+    "demo:ink": "node scripts/video.cjs sample/sketch/ink.json --out output/ink --draft"
   },
   "dependencies": {
     "@napi-rs/canvas": "1.2.1",

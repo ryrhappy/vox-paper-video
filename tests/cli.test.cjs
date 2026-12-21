@@ -23,13 +23,16 @@ function fixture(t) {
   return {dir, file, write};
 }
 
-test('sketch 可选横竖屏并关闭配乐，原有拼贴默认不变', () => {
+test('sketch 和 paperclip 可选横竖屏并关闭配乐，原有拼贴默认不变', () => {
   for (const [options, w, h, score] of [
     [[], 1080, 1920, true], [['--silent-score'], 1080, 1920, false],
     [['--style', 'collage', '--draft'], 540, 960, true],
     [['--style', 'sketch'], 1080, 1920, false],
     [['--style', 'sketch', '--landscape'], 1920, 1080, false],
     [['--style', 'sketch', '--landscape', '--draft'], 960, 540, false],
+    [['--style', 'paperclip'], 1080, 1920, false],
+    [['--style', 'paperclip', '--landscape'], 1920, 1080, false],
+    [['--style', 'paperclip', '--landscape', '--draft'], 960, 540, false],
   ]) {
     const opts = parse([...args, ...options]);
     assert.deepEqual([opts.width, opts.height, opts.score], [w, h, score]);
@@ -55,19 +58,23 @@ test('命令行覆盖工程设置，读取原工程时不写回文件', t => {
   assert.deepEqual(settings(), ['sketch', 'portrait', {width: 1080, height: 1920, score: false}]);
   write({style: 'sketch', orientation: 'landscape'});
   assert.deepEqual(settings(), ['sketch', 'landscape', {width: 1920, height: 1080, score: false}]);
+  assert.deepEqual(settings('--style', 'paperclip'), ['paperclip', 'landscape', {width: 1920, height: 1080, score: false}]);
+  write({style: 'paperclip'});
+  assert.deepEqual(settings('--landscape'), ['paperclip', 'landscape', {width: 1920, height: 1080, score: false}]);
+  assert.deepEqual(settings(), ['paperclip', 'portrait', {width: 1080, height: 1920, score: false}]);
   write({style: 'wrong'});
   assert.throws(() => settings(), /style/);
   write({orientation: 'wide'});
   assert.throws(() => settings(), /orientation/);
 });
 
-test('纯文本手绘工程重渲染时保留风格、方向和相对路径', t => {
+test('纯文本生成的工程重渲染时保留风格、方向和相对路径', t => {
   const {file, write} = fixture(t);
-  for (const flags of [[], ['--landscape']]) {
+  for (const style of ['sketch', 'paperclip']) for (const flags of [[], ['--landscape']]) {
     write();
-    openProject(file, parse([...args, '--style', 'sketch', ...flags]));
+    openProject(file, parse([...args, '--style', style, ...flags]));
     const p = readProject(file), source = JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.equal(p.style, 'sketch');
+    assert.equal(p.style, style);
     assert.equal(p.orientation, flags.length ? 'landscape' : 'portrait');
     assert.equal(source.audio, 'voice.wav');
     assert.equal(source.captions, 'captions.srt');
@@ -85,8 +92,88 @@ test('旁白逐样本核对，手绘不加音乐和盖章声，拼贴仍可开�
   }
   assert.deepEqual(samples(), voice);
   assert.deepEqual(samples('--landscape'), voice);
+  assert.deepEqual(samples('--style', 'paperclip'), voice);
+  assert.deepEqual(samples('--style', 'paperclip', '--landscape'), voice);
   assert.deepEqual(samples('--style', 'collage', '--silent-score'), voice);
   assert.notDeepEqual(samples('--style', 'collage'), voice);
+});
+
+function sceneReader(t) {
+  const {file, dir, write} = fixture(t);
+  function read(scene, style = 'paperclip') {
+    write({style, scenes: [{from: 1, to: 1, ...scene}]});
+    return readProject(file).scenes[0];
+  }
+  return {read, dir};
+}
+
+test('paperclip 沿用六种构图，四种新构图按需检查数据与风格', t => {
+  const {read} = sceneReader(t);
+  for (const layout of ['cover', 'hero', 'duel', 'quote', 'document', 'end']) {
+    assert.equal(read({layout}).layout, layout);
+  }
+  for (const layout of ['chart', 'grid', 'flow', 'breakdown']) {
+    assert.throws(() => read({layout}), /需要 (chart|grid|parts)/);
+    for (const style of ['sketch', 'collage']) {
+      assert.throws(() => read({layout}, style), /仅适用于 paperclip/);
+    }
+  }
+  for (const ink of ['trace', 'wash']) {
+    assert.equal(read({ink}).ink, ink);
+    assert.equal(read({ink}, 'sketch').ink, ink);
+    assert.throws(() => read({ink}, 'collage'), /ink/);
+  }
+  for (const camera of ['auto', 'pan', 'push', 'pull', 'overview']) {
+    assert.equal(read({camera}).camera, camera);
+  }
+  assert.throws(() => read({ink: 'ink'}), /ink/);
+  assert.throws(() => read({camera: 'slide'}), /camera/);
+});
+
+test('chart 校验标签、数值长度、非负数与单位，允许零值及小数', t => {
+  const {read} = sceneReader(t);
+  const chart = {labels: ['春', '夏'], values: [0, 1.2], unit: '米'};
+  assert.deepEqual(read({layout: 'chart', chart}).chart, chart);
+  const max = {labels: ['一', '二', '三', '四', '五'], values: [1, 2, 3, 4, 5]};
+  assert.deepEqual(read({layout: 'chart', chart: max}).chart, max);
+  for (const invalid of [
+    {labels: ['一'], values: [1]}, {labels: Array(6).fill('天'), values: Array(6).fill(2)},
+    {labels: ['\n', '二']}, {labels: ['一', 2]}, {values: [1]}, {values: [0, 0]},
+    {values: [-1, 2]}, {values: ['2', 3]}, {values: [null, 2]}, {unit: 5}, {unit: 'A\nB'},
+  ]) {
+    assert.throws(() => read({layout: 'chart', chart: {...chart, ...invalid}}), /chart\./);
+  }
+  assert.throws(() => read({chart: null}), /chart/);
+});
+
+test('grid 检查行列和双向放大后的格子数量', t => {
+  const {read} = sceneReader(t);
+  for (const grid of [{cols: 1, rows: 1}, {cols: 16, rows: 12, factor: 2}, {cols: 12, rows: 7, factor: 3}]) {
+    assert.deepEqual(read({layout: 'grid', grid}).grid, grid);
+  }
+  for (const grid of [{}, {cols: 0, rows: 2}, {cols: 17, rows: 1}, {cols: 3, rows: 13},
+    {cols: 1, rows: 1.2}, {cols: 2, rows: 1, factor: 1}, {cols: 2, rows: 1, factor: '2'},
+    {cols: 2, rows: 1, factor: null}, {cols: 12, rows: 8, factor: 3}]) {
+    assert.throws(() => read({layout: 'grid', grid}), /grid/);
+  }
+});
+
+test('flow 与 breakdown 支持内置物件和工程内图片，拒绝无效或外部图片', t => {
+  const {read, dir} = sceneReader(t);
+  const icon = path.join(dir, '图.jpg');
+  fs.copyFileSync(path.resolve(__dirname, '../sample/cover.jpg'), icon);
+  const plane = {object: 'plane', label: '起飞'};
+  const local = {object: '图.jpg', label: '落地'};
+  for (const layout of ['flow', 'breakdown']) {
+    const scene = read({layout, parts: [plane, local]});
+    assert.deepEqual(scene.parts, [plane, {...local, object: fs.realpathSync(icon)}]);
+    assert.equal(read({layout, parts: Array(4).fill(plane)}).parts.length, 4);
+    for (const parts of [[plane], Array(5).fill(plane), [plane, null], [plane, {label: '楼顶'}],
+      [plane, {...local, label: ' '}], [plane, {...local, object: 'https://example.invalid/a.png'}],
+      [plane, {...local, object: icon}], [plane, {...local, object: 'voice.wav'}]]) {
+      assert.throws(() => read({layout, parts}), /parts|本地/);
+    }
+  }
 });
 
 test('手绘镜头保留物件、标题重点、英文和背景，拒绝无效值', t => {
