@@ -1,0 +1,27 @@
+{
+  "title": "一张纸的旅行",
+  "audio": "voice.wav",
+  "captions": "captions.srt",
+  "scenes": [
+    {
+      "from": 1,
+      "to": 1,
+      "layout": "cover",
+      "heading": "一张纸的旅行",
+      "object": "plane",
+      "second": "books",
+      "tag": "纸上故事",
+      "theme": "blue"
+    },
+    {
+      "from": 2,
+      "to": 2,
+      "layout": "end",
+      "heading": "翻过这一页\n故事开始了",
+      "object": "typewriter",
+      "second": "plane",
+      "theme": "gold",
+      "tag": "第一章"
+    }
+  ]
+}

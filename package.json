@@ -1,0 +1,9 @@
+{
+  "name":"vox-paper-video",
+  "version":"1.0.0",
+  "description":"用中文旁白、纸质拼贴与动效制作无人物竖屏解说视频",
+  "private":true,
+  "engines":{"node":">=20"},
+  "scripts":{"demo":"node scripts/video.cjs sample/project.json --out output/demo --draft","render":"node scripts/video.cjs","test":"node --test tests/*.test.cjs"},
+  "dependencies":{"@napi-rs/canvas":"1.2.1","@ffmpeg-installer/ffmpeg":"1.1.0"}
+}
